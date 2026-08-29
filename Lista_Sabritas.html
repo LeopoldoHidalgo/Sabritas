@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Surtido Rápido Sabritas</title>
+    <!-- Tailwind CSS para interfaz ágil -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- jsPDF para generar el ticket PDF de 58mm -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        input[type=number]::-webkit-inner-spin-button, 
+        input[type=number]::-webkit-outer-spin-button { 
+            -webkit-appearance: none; 
+            margin: 0; 
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen flex flex-col justify-between font-sans">
+
+    <!-- Encabezado -->
+    <header class="bg-red-600 text-white p-4 shadow-md text-center">
+        <h1 class="text-xl font-bold">Captura de Surtido Sabritas</h1>
+        <p id="progress-indicator" class="text-xs text-red-200 mt-1">Producto 1 de 0</p>
+    </header>
+
+    <!-- PANTALLA 1: CAPTURA RÁPIDA -->
+    <main id="view-capture" class="flex-grow flex flex-col justify-center items-center p-4">
+        <div class="bg-white rounded-2xl shadow-lg p-6 w-full max-w-md text-center border border-gray-200">
+            <span id="prod-grammage" class="inline-block bg-red-100 text-red-800 text-xs px-3 py-1 rounded-full font-semibold uppercase tracking-wide mb-2">
+                Gramaje
+            </span>
+            
+            <h2 id="prod-name" class="text-2xl font-black text-gray-800 my-2 min-h-[64px] flex items-center justify-center">
+                Cargando...
+            </h2>
+            
+            <p class="text-gray-500 font-medium mb-4">
+                Precio Cliente: <span id="prod-price" class="text-green-600 font-bold">$0.00</span>
+            </p>
+
+            <!-- Control de Cantidad -->
+            <div class="mb-6">
+                <label class="block text-xs font-bold text-gray-400 uppercase mb-2">Cantidad a solicitar</label>
+                <div class="flex items-center justify-center gap-2">
+                    <button type="button" onclick="adjustQty(-1)" class="w-14 h-14 bg-gray-200 active:bg-gray-300 text-2xl font-bold rounded-xl text-gray-700 select-none">-</button>
+                    <input type="number" id="qty-input" min="0" value="0" placeholder="0" autofocus
+                        class="w-28 h-14 text-center text-3xl font-bold border-2 border-red-500 rounded-xl focus:outline-none focus:ring-4 focus:ring-red-200">
+                    <button type="button" onclick="adjustQty(1)" class="w-14 h-14 bg-gray-200 active:bg-gray-300 text-2xl font-bold rounded-xl text-gray-700 select-none">+</button>
+                </div>
+            </div>
+
+            <!-- Botones de Navegación -->
+            <div class="grid grid-cols-2 gap-3">
+                <button type="button" onclick="previousProduct()" id="btn-prev" class="w-full bg-gray-200 text-gray-700 font-bold py-3 rounded-xl active:bg-gray-300 disabled:opacity-40">
+                    ← Anterior
+                </button>
+                <button type="button" onclick="nextProduct()" id="btn-next" class="w-full bg-red-600 text-white font-bold py-3 rounded-xl shadow-lg active:bg-red-700">
+                    Siguiente →
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- PANTALLA 2: RESUMEN Y TICKET -->
+    <main id="view-summary" class="hidden flex-grow flex flex-col items-center p-4">
+        <div class="bg-white rounded-2xl shadow-lg p-6 w-full max-w-md border border-gray-200">
+            <h2 class="text-xl font-bold text-gray-800 text-center mb-1">Resumen del Pedido</h2>
+            <p class="text-xs text-center text-gray-500 mb-4">Verifica los productos a surtir</p>
+
+            <div class="max-h-64 overflow-y-auto border-t border-b border-gray-200 py-2 mb-4">
+                <table class="w-full text-left text-sm">
+                    <thead>
+                        <tr class="text-gray-400 text-xs border-b">
+                            <th class="py-1">Cant.</th>
+                            <th class="py-1">Producto</th>
+                            <th class="py-1 text-right">Subtotal</th>
+                        </tr>
+                    </thead>
+                    <tbody id="summary-table-body" class="divide-y divide-gray-100">
+                        <!-- Carga dinámica -->
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="flex justify-between items-center text-lg font-bold text-gray-800 mb-6">
+                <span>TOTAL COSTO:</span>
+                <span id="summary-total" class="text-2xl text-green-600">$0.00</span>
+            </div>
+
+            <div class="space-y-3">
+                <button onclick="generatePDF58mm()" class="w-full bg-green-600 text-white font-bold py-3 rounded-xl shadow-lg active:bg-green-700 flex justify-center items-center gap-2">
+                    📄 Imprimir Ticket PDF (58mm)
+                </button>
+                <button onclick="restartProcess()" class="w-full bg-gray-100 text-gray-600 font-semibold py-2 rounded-xl active:bg-gray-200">
+                    🔄 Modificar / Nuevo Pedido
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- BASE DE DATOS Y LÓGICA -->
+    <script>
+        // LISTA DE PRODUCTOS ORDENADA EXACTAMENTE IGUAL AL DOCUMENTO PDF
+        const masterProducts = [
+            // POPULAR
+            { id: 1, name: "Sabritas RC Sal", gram: "57 gr.", price: 17.12 },
+            { id: 2, name: "Sabritas RC Jalapeño", gram: "57 gr.", price: 17.12 },
+            { id: 3, name: "Sabritas RC FH", gram: "57 gr.", price: 17.12 },
+            { id: 4, name: "Sabritas Sal", gram: "42 gr.", price: 17.12 },
+            { id: 5, name: "Sabritas Crema y esp.", gram: "44 gr.", price: 17.12 },
+            { id: 6, name: "Sabritas Limón", gram: "42 gr.", price: 17.12 },
+            { id: 7, name: "Sabritas FH", gram: "44 gr.", price: 17.12 },
+            { id: 8, name: "Sabritas Adobadas", gram: "42 gr.", price: 17.12 },
+            { id: 9, name: "Sabritas Habanero", gram: "44 gr.", price: 17.12 },
+            { id: 10, name: "Mega Crunch Jalapeño", gram: "42 gr.", price: 17.12 },
+            { id: 11, name: "Mega Crunch Salsa Roja", gram: "42 gr.", price: 17.12 },
+            { id: 12, name: "Mega Crunch FH", gram: "42 gr.", price: 17.12 },
+            { id: 13, name: "Ruffles Sal", gram: "48 gr.", price: 17.12 },
+            { id: 14, name: "Ruffles Queso", gram: "48 gr.", price: 17.12 },
+            { id: 15, name: "Doritos Nacho", gram: "58 gr.", price: 17.12 },
+            { id: 16, name: "Doritos Incógnita", gram: "58 gr.", price: 17.12 },
+            { id: 17, name: "Doritos Pizzerola", gram: "58 gr.", price: 17.12 },
+            { id: 18, name: "Doritos 3D", gram: "50 gr.", price: 17.12 },
+            { id: 19, name: "Doritos Flamin Hot", gram: "58 gr.", price: 17.12 },
+            { id: 20, name: "Doritos Dinamita", gram: "70 gr.", price: 17.12 },
+            { id: 21, name: "Doritos Dinamita FH", gram: "70 gr.", price: 17.12 },
+            { id: 22, name: "Doritos Diablo", gram: "58 gr.", price: 17.12 },
+            { id: 23, name: "Tostitos Salsa Verde", gram: "62 gr.", price: 17.12 },
+            { id: 24, name: "Tostitos Flamin Hot", gram: "62 gr.", price: 17.12 },
+            { id: 25, name: "Fritos Chile y Limón", gram: "60 gr.", price: 15.41 },
+            { id: 26, name: "Fritos Sal", gram: "60 gr.", price: 15.41 },
+            { id: 27, name: "Fritos Chorizo Chipotle", gram: "60 gr.", price: 15.41 },
+            { id: 28, name: "Fritos Flamin Hot", gram: "70 gr.", price: 15.41 },
+            { id: 29, name: "Cheetos Torcidito", gram: "55 gr.", price: 14.55 },
+            { id: 30, name: "Cheetos Flamin Hot", gram: "52 gr.", price: 14.55 },
+            { id: 31, name: "Cheetos Nacho", gram: "58 gr.", price: 14.55 },
+            { id: 32, name: "Cheetos Bolita", gram: "46 gr.", price: 14.55 },
+            { id: 33, name: "Cheetos Colmillo", gram: "27 gr.", price: 14.55 },
+            { id: 34, name: "Cheetos Palomitas", gram: "29 gr.", price: 14.55 },
+            { id: 35, name: "Cheetos Poffs", gram: "44 gr.", price: 14.55 },
+            { id: 36, name: "Cheetos Poff FH", gram: "42 gr.", price: 14.55 },
+            { id: 37, name: "Paketaxo Botanero", gram: "81 gr.", price: 18.83 },
+            { id: 38, name: "Paketaxo Mezcladito", gram: "81 gr.", price: 18.83 },
+            { id: 39, name: "Paketaxo Xtra FH", gram: "81 gr.", price: 18.83 },
+            { id: 40, name: "Paketaxo Quexo", gram: "65 gr.", price: 18.83 },
+            { id: 41, name: "Churrumais Limón", gram: "70 gr.", price: 14.55 },
+            { id: 42, name: "Churrumais FH", gram: "70 gr.", price: 14.55 },
+            { id: 43, name: "Chicharrón de Cerdo", gram: "30 gr.", price: 15.41 },
+            { id: 44, name: "Rancheritos", gram: "58 gr.", price: 15.41 },
+            { id: 45, name: "Crujitos", gram: "42 gr.", price: 15.41 },
+            { id: 46, name: "Sabritones", gram: "60 gr.", price: 13.70 },
+
+            // COMPARTE
+            { id: 47, name: "Sabritas Sal Comp.", gram: "105 gr.", price: 33.60 },
+            { id: 48, name: "Receta Crujiente Comp.", gram: "100 gr.", price: 33.60 },
+            { id: 49, name: "Ruffles Queso Comp.", gram: "145 gr.", price: 33.60 },
+            { id: 50, name: "Doritos Comp.", gram: "155 gr.", price: 33.60 },
+            { id: 51, name: "Cheetos Comp.", gram: "150 gr.", price: 33.60 },
+            { id: 52, name: "Fritos Comp.", gram: "180 gr.", price: 33.60 },
+            { id: 53, name: "Rancheritos Comp.", gram: "145 gr.", price: 33.60 },
+            { id: 54, name: "Churrumais Comp.", gram: "200 gr.", price: 33.60 },
+            { id: 55, name: "Crujitos Comp.", gram: "130 gr.", price: 33.60 },
+            { id: 56, name: "Paketaxo Comp.", gram: "170 gr.", price: 33.60 },
+            { id: 57, name: "Chicharrón Cerdo Comp.", gram: "70 gr.", price: 33.60 },
+            { id: 58, name: "Sabritones Comp.", gram: "165 gr.", price: 33.60 },
+
+            // FAMILIAR
+            { id: 59, name: "Fritos Fam.", gram: "265 gr.", price: 41.60 },
+            { id: 60, name: "Sabritas Sal Fam.", gram: "171 gr.", price: 47.20 },
+            { id: 61, name: "Receta Crujiente Fam.", gram: "160 gr.", price: 47.20 },
+            { id: 62, name: "Ruffles Queso Fam.", gram: "200 gr.", price: 47.20 },
+            { id: 63, name: "Doritos Fam.", gram: "245 gr.", price: 47.20 },
+            { id: 64, name: "Cheetos Fam.", gram: "255 gr.", price: 47.20 },
+            { id: 65, name: "Paketaxo Fam.", gram: "215 gr.", price: 47.20 },
+            { id: 66, name: "Sabritones Fam.", gram: "260 gr.", price: 47.20 },
+            { id: 67, name: "Chicharrón Cerdo Fam.", gram: "115 gr.", price: 47.20 },
+            { id: 68, name: "Rancheritos Fam.", gram: "240 gr.", price: 47.20 },
+            { id: 69, name: "Tostitos Sal Fam.", gram: "400 gr.", price: 47.20 },
+            { id: 70, name: "Doritos Dinamita FH Fam.", gram: "200 gr.", price: 47.20 },
+
+            // MIXES
+            { id: 71, name: "Doritos Mix", gram: "90 gr.", price: 18.83 },
+            { id: 72, name: "Ruffles Mix", gram: "70 gr.", price: 18.83 },
+            { id: 73, name: "Cheetos Mix", gram: "90 gr.", price: 18.83 },
+
+            // PORTAFOLIO $10
+            { id: 74, name: "Crujitos FH $10", gram: "40 gr.", price: 7.93 },
+            { id: 75, name: "Cheetos Mix $10", gram: "41 gr.", price: 7.93 },
+            { id: 76, name: "Paketaxo Quexo $10", gram: "38 gr.", price: 7.93 },
+            { id: 77, name: "Paketaxo Dark $10", gram: "44 gr.", price: 7.93 },
+
+            // PORTAFOLIO $15 RETRO
+            { id: 78, name: "Doritos Nacho $15", gram: "41 gr.", price: 12.84 },
+            { id: 79, name: "Pizzerolas $15", gram: "41 gr.", price: 12.84 },
+            { id: 80, name: "Quesabritas $15", gram: "40 gr.", price: 12.84 },
+            { id: 81, name: "Sabritas Sal $15", gram: "30 gr.", price: 12.84 },
+            { id: 82, name: "Sabritas Adobadas $15", gram: "30 gr.", price: 12.84 },
+            { id: 83, name: "Ruffles Queso $15", gram: "34 gr.", price: 12.84 },
+
+            // SABRITONES
+            { id: 84, name: "Sabritones Sal", gram: "90 gr.", price: 14.78 },
+            { id: 85, name: "Sabritones Adobada", gram: "90 gr.", price: 14.78 },
+            { id: 86, name: "Sabritones Rodacas", gram: "60 gr.", price: 12.80 },
+            { id: 87, name: "Sabritones Rejitas", gram: "60 gr.", price: 12.80 },
+
+            // KACANG
+            { id: 88, name: "Kacang Incógnita", gram: "67 gr.", price: 13.69 },
+            { id: 89, name: "Kacang FH", gram: "67 gr.", price: 13.69 },
+            { id: 90, name: "Kacang Jap. Sal y Limón", gram: "67 gr.", price: 13.69 },
+            { id: 91, name: "Kacang Enchilado", gram: "67 gr.", price: 13.69 },
+            { id: 92, name: "Xferas", gram: "60 gr.", price: 13.69 },
+            { id: 93, name: "Kacang Cheetos", gram: "77 gr.", price: 13.69 },
+            { id: 94, name: "Xferas Dorito Nacho", gram: "60 gr.", price: 13.69 },
+
+            // KARATE
+            { id: 95, name: "Karate Enchilado Chico", gram: "58 gr.", price: 10.27 },
+            { id: 96, name: "Karate Gde (Katana)", gram: "110 gr.", price: 17.12 },
+            { id: 97, name: "Karate Katanota", gram: "185 gr.", price: 18.79 },
+            { id: 98, name: "Karate Mix", gram: "90 gr.", price: 13.69 },
+            { id: 99, name: "Karate Chile y Limón", gram: "75 gr.", price: 13.69 }
+        ];
+
+        let currentIndex = 0;
+        let quantities = {};
+
+        document.addEventListener("DOMContentLoaded", () => {
+            loadProduct(currentIndex);
+
+            document.getElementById("qty-input").addEventListener("keypress", (e) => {
+                if (e.key === "Enter") {
+                    nextProduct();
+                }
+            });
+        });
+
+        function loadProduct(index) {
+            const prod = masterProducts[index];
+            document.getElementById("prod-name").innerText = prod.name;
+            document.getElementById("prod-grammage").innerText = prod.gram;
+            document.getElementById("prod-price").innerText = `$${prod.price.toFixed(2)}`;
+            
+            const input = document.getElementById("qty-input");
+            input.value = quantities[prod.id] || "";
+            input.focus();
+            input.select();
+
+            document.getElementById("progress-indicator").innerText = `Producto ${index + 1} de ${masterProducts.length}`;
+            document.getElementById("btn-prev").disabled = (index === 0);
+            
+            if (index === masterProducts.length - 1) {
+                document.getElementById("btn-next").innerText = "Finalizar ✓";
+                document.getElementById("btn-next").classList.replace("bg-red-600", "bg-green-600");
+            } else {
+                document.getElementById("btn-next").innerText = "Siguiente →";
+                document.getElementById("btn-next").classList.replace("bg-green-600", "bg-red-600");
+            }
+        }
+
+        function saveCurrentQty() {
+            const prod = masterProducts[currentIndex];
+            const val = parseInt(document.getElementById("qty-input").value) || 0;
+            quantities[prod.id] = val;
+        }
+
+        function adjustQty(delta) {
+            const input = document.getElementById("qty-input");
+            let val = parseInt(input.value) || 0;
+            val = Math.max(0, val + delta);
+            input.value = val;
+        }
+
+        function nextProduct() {
+            saveCurrentQty();
+            if (currentIndex < masterProducts.length - 1) {
+                currentIndex++;
+                loadProduct(currentIndex);
+            } else {
+                showSummary();
+            }
+        }
+
+        function previousProduct() {
+            saveCurrentQty();
+            if (currentIndex > 0) {
+                currentIndex--;
+                loadProduct(currentIndex);
+            }
+        }
+
+        function showSummary() {
+            document.getElementById("view-capture").classList.add("hidden");
+            document.getElementById("view-summary").classList.remove("hidden");
+
+            const tbody = document.getElementById("summary-table-body");
+            tbody.innerHTML = "";
+            let grandTotal = 0;
+
+            masterProducts.forEach(prod => {
+                const qty = quantities[prod.id] || 0;
+                if (qty > 0) {
+                    const subtotal = qty * prod.price;
+                    grandTotal += subtotal;
+
+                    const row = `
+                        <tr>
+                            <td class="py-2 font-bold">${qty}</td>
+                            <td class="py-2">${prod.name} <span class="text-xs text-gray-400">(${prod.gram})</span></td>
+                            <td class="py-2 text-right font-medium">$${subtotal.toFixed(2)}</td>
+                        </tr>
+                    `;
+                    tbody.innerHTML += row;
+                }
+            });
+
+            document.getElementById("summary-total").innerText = `$${grandTotal.toFixed(2)}`;
+        }
+
+        function restartProcess() {
+            document.getElementById("view-summary").classList.add("hidden");
+            document.getElementById("view-capture").classList.remove("hidden");
+            currentIndex = 0;
+            loadProduct(currentIndex);
+        }
+
+        // GENERACIÓN DEL TICKET 58MM
+        function generatePDF58mm() {
+            const { jsPDF } = window.jspdf;
+
+            const items = masterProducts.filter(p => (quantities[p.id] || 0) > 0);
+            if (items.length === 0) {
+                alert("No agregaste cantidades a ningún producto.");
+                return;
+            }
+
+            // Cálculo dinámico de altura del ticket
+            const pageHeight = 55 + (items.length * 9) + 20;
+
+            const doc = new jsPDF({
+                unit: "mm",
+                format: [58, pageHeight]
+            });
+
+            const marginX = 4;
+            let y = 8;
+
+            doc.setFont("courier", "bold");
+            doc.setFontSize(10);
+            doc.text("SOLICITUD DE SURTIDO", 29, y, { align: "center" });
+            y += 4;
+
+            doc.setFont("courier", "normal");
+            doc.setFontSize(7);
+            const fecha = new Date().toLocaleDateString('es-MX', { hour: '2-digit', minute: '2-digit' });
+            doc.text(`Fecha: ${fecha}`, 29, y, { align: "center" });
+            y += 4;
+            doc.text("----------------------------------", 29, y, { align: "center" });
+            y += 4;
+
+            doc.setFont("courier", "bold");
+            doc.text("CANT  DESCRIPCION         STOTAL", marginX, y);
+            y += 3;
+            doc.text("----------------------------------", 29, y, { align: "center" });
+            y += 4;
+
+            doc.setFont("courier", "normal");
+            let totalGeneral = 0;
+
+            items.forEach(item => {
+                const qty = quantities[item.id];
+                const subtotal = qty * item.price;
+                totalGeneral += subtotal;
+
+                let shortName = item.name.length > 16 ? item.name.substring(0, 15) + "." : item.name.padEnd(16, " ");
+                let qtyStr = String(qty).padStart(3, " ");
+                let subStr = `$${subtotal.toFixed(2)}`.padStart(8, " ");
+
+                doc.text(`${qtyStr} ${shortName} ${subStr}`, marginX, y);
+                y += 4;
+            });
+
+            doc.text("----------------------------------", 29, y, { align: "center" });
+            y += 4;
+            doc.setFont("courier", "bold");
+            doc.setFontSize(9);
+            doc.text(`TOTAL: $${totalGeneral.toFixed(2)}`, 54, y, { align: "right" });
+            y += 6;
+
+            doc.setFont("courier", "normal");
+            doc.setFontSize(7);
+            doc.text("*** Fin del Pedido ***", 29, y, { align: "center" });
+
+            doc.save(`Pedido_Sabritas_${Date.now()}.pdf`);
+        }
+    </script>
+</body>
+</html>
