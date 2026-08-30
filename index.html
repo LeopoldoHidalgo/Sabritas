@@ -21,19 +21,21 @@
     <!-- Encabezado -->
     <header class="bg-red-600 text-white p-4 shadow-md text-center">
         <h1 class="text-xl font-bold">Captura de Surtido Sabritas</h1>
-        <p id="progress-indicator" class="text-xs text-red-200 mt-1">Producto 1 de 0</p>
+       <!-- <p id="progress-indicator" class="text-xs text-red-200 mt-1">Producto 1 de 0</p> -->
     </header>
 
     <!-- PANTALLA 1: CAPTURA RÁPIDA -->
     <main id="view-capture" class="flex-grow flex flex-col justify-center items-center p-4">
         <div class="bg-white rounded-2xl shadow-lg p-6 w-full max-w-md text-center border border-gray-200">
-            <span id="prod-grammage" class="inline-block bg-red-100 text-red-800 text-xs px-3 py-1 rounded-full font-semibold uppercase tracking-wide mb-2">
-                Gramaje
-            </span>
+            <p id="progress-indicator" class="text-xs text-black-200 mt-1">Producto 1 de 0</p>
             
             <h2 id="prod-name" class="text-2xl font-black text-gray-800 my-2 min-h-[64px] flex items-center justify-center">
                 Cargando...
             </h2>
+
+            <span id="prod-grammage" class="inline-block bg-red-100 text-red-800 text-xs px-3 py-1 rounded-full font-semibold uppercase tracking-wide mb-2">
+                Gramaje
+            </span>
             
             <p class="text-gray-500 font-medium mb-4">
                 Precio Cliente: <span id="prod-price" class="text-green-600 font-bold">$0.00</span>
@@ -72,13 +74,13 @@
                 <table class="w-full text-left text-sm">
                     <thead>
                         <tr class="text-gray-400 text-xs border-b">
-                            <th class="py-1">Cant.</th>
-                            <th class="py-1">Producto</th>
-                            <th class="py-1 text-right">Subtotal</th>
+                            <th class="py-1 px-1">Cant.</th>
+                            <th class="py-1 px-1">Producto</th>
+                            <th class="py-1 px-1 text-right">Subtotal</th>
                         </tr>
                     </thead>
-                    <tbody id="summary-table-body" class="divide-y divide-gray-100">
-                        <!-- Carga dinámica -->
+                    <tbody id="summary-table-body">
+                        <!-- Carga dinámica con Zebra Striping -->
                     </tbody>
                 </table>
             </div>
@@ -101,7 +103,6 @@
 
     <!-- BASE DE DATOS Y LÓGICA -->
     <script>
-        // LISTA DE PRODUCTOS ORDENADA EXACTAMENTE IGUAL AL DOCUMENTO PDF
         const masterProducts = [
             // POPULAR
             { id: 1, name: "Sabritas RC Sal", gram: "57 gr.", price: 17.12 },
@@ -295,18 +296,23 @@
             const tbody = document.getElementById("summary-table-body");
             tbody.innerHTML = "";
             let grandTotal = 0;
+            let rowCount = 0;
 
             masterProducts.forEach(prod => {
                 const qty = quantities[prod.id] || 0;
                 if (qty > 0) {
                     const subtotal = qty * prod.price;
                     grandTotal += subtotal;
+                    rowCount++;
+
+                    // Zebra Striping en HTML web
+                    const bgClass = (rowCount % 2 === 0) ? "bg-gray-100" : "bg-white";
 
                     const row = `
-                        <tr>
-                            <td class="py-2 font-bold">${qty}</td>
-                            <td class="py-2">${prod.name} <span class="text-xs text-gray-400">(${prod.gram})</span></td>
-                            <td class="py-2 text-right font-medium">$${subtotal.toFixed(2)}</td>
+                        <tr class="${bgClass}">
+                            <td class="py-2 px-1 font-bold">${qty}</td>
+                            <td class="py-2 px-1">${prod.name} <span class="text-xs text-gray-400">(${prod.gram})</span></td>
+                            <td class="py-2 px-1 text-right font-medium">$${subtotal.toFixed(2)}</td>
                         </tr>
                     `;
                     tbody.innerHTML += row;
@@ -323,7 +329,7 @@
             loadProduct(currentIndex);
         }
 
-        // GENERACIÓN DEL TICKET 58MM
+        // GENERACIÓN DEL TICKET 58MM CON ZEBRA STRIPING
         function generatePDF58mm() {
             const { jsPDF } = window.jspdf;
 
@@ -333,8 +339,7 @@
                 return;
             }
 
-            // Cálculo dinámico de altura del ticket
-            const pageHeight = 55 + (items.length * 9) + 20;
+            const pageHeight = 55 + (items.length * 6) + 20;
 
             const doc = new jsPDF({
                 unit: "mm",
@@ -361,22 +366,30 @@
             doc.text("CANT  DESCRIPCION         STOTAL", marginX, y);
             y += 3;
             doc.text("----------------------------------", 29, y, { align: "center" });
-            y += 4;
+            y += 2;
 
-            doc.setFont("courier", "normal");
             let totalGeneral = 0;
 
-            items.forEach(item => {
+            items.forEach((item, index) => {
                 const qty = quantities[item.id];
                 const subtotal = qty * item.price;
                 totalGeneral += subtotal;
+
+                // Efecto Zebra Striping (Renglón par = fondo gris claro tenue)
+                if (index % 2 === 1) {
+                    doc.setFillColor(230, 230, 230); 
+                    doc.rect(2, y - 3, 54, 5.5, "F");
+                }
+
+                doc.setFont("courier", "normal");
+                doc.setTextColor(0, 0, 0);
 
                 let shortName = item.name.length > 16 ? item.name.substring(0, 15) + "." : item.name.padEnd(16, " ");
                 let qtyStr = String(qty).padStart(3, " ");
                 let subStr = `$${subtotal.toFixed(2)}`.padStart(8, " ");
 
                 doc.text(`${qtyStr} ${shortName} ${subStr}`, marginX, y);
-                y += 4;
+                y += 5.5;
             });
 
             doc.text("----------------------------------", 29, y, { align: "center" });
