@@ -46,7 +46,7 @@
                 <label class="block text-xs font-bold text-gray-400 uppercase mb-2">Cantidad a solicitar</label>
                 <div class="flex items-center justify-center gap-2">
                     <button type="button" onclick="adjustQty(-1)" class="w-14 h-14 bg-gray-200 active:bg-gray-300 text-2xl font-bold rounded-xl text-gray-700 select-none">-</button>
-                    <input type="number" id="qty-input" min="0" value="0" placeholder="0" readonly
+                    <input type="text" id="qty-input" min="0" value="0" placeholder="0" readonly
                         class="w-28 h-14 text-center text-3xl font-bold border-2 border-red-500 rounded-xl focus:outline-none focus:ring-4 focus:ring-red-200">
                     <button type="button" onclick="adjustQty(1)" class="w-14 h-14 bg-gray-200 active:bg-gray-300 text-2xl font-bold rounded-xl text-gray-700 select-none">+</button>
                 </div>
@@ -381,7 +381,7 @@
                     doc.rect(2, y - 3, 54, 5.5, "F");
                 }
 
-                doc.setFont("courier", "normal");
+                doc.setFont("courier", "bold");
                 doc.setTextColor(0, 0, 0);
 
                 let shortName = item.name.length > 16 ? item.name.substring(0, 15) + "." : item.name.padEnd(16, " ");
@@ -404,7 +404,7 @@
             doc.text("*** Fin del Pedido ***", 29, y, { align: "center" });
 
             const hoy = new Date().toISOString().split('T')[0]; // Genera el formato AAAA-MM-DD
-            doc.save(doc.save(`Pedido_Sabritas_${hoy}.pdf`);
+            doc.save(`Pedido_Sabritas_${hoy}.pdf`);
         }
     </script>
 </body>
